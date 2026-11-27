@@ -1,0 +1,26 @@
+version: '3.8'
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ticket_booking_postgres
+    environment:
+      POSTGRES_DB: ticket_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5433:5432" # Слева внешний порт на Windows (5433), справа порт внутри контейнера (5432)
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # Сохраняем данные Postgres
+
+  redis:
+    image: redis:7-alpine
+    container_name: ticket_booking_redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes # Включаем AOF-персистентность в Redis
+    volumes:
+      - redis_data:/data # Сохраняем данные Redis
+
+volumes:
+  postgres_data:
+  redis_data:

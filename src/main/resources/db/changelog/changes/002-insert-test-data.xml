@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <changeSet id="002-insert-test-data" author="middle-java-dev" context="dev">
+        <!-- 1. Создаем тестовое мероприятие -->
+        <insert tableName="events">
+            <column name="name" value="Highload Java Conference 2026"/>
+            <column name="event_date" value="2026-12-15T19:00:00+05:00"/>
+        </insert>
+
+        <!-- 2. Создаем 5 билетов на это мероприятие -->
+        <insert tableName="tickets">
+            <column name="event_id" valueComputed="(SELECT id FROM events WHERE name = 'Highload Java Conference 2026' LIMIT 1)"/>
+            <column name="seat_number" value="VIP-1"/>
+            <column name="price" valueNumeric="5000.00"/>
+            <column name="status" value="AVAILABLE"/>
+            <column name="version" valueNumeric="0"/>
+        </insert>
+
+        <insert tableName="tickets">
+            <column name="event_id" valueComputed="(SELECT id FROM events WHERE name = 'Highload Java Conference 2026' LIMIT 1)"/>
+            <column name="seat_number" value="VIP-2"/>
+            <column name="price" valueNumeric="5000.00"/>
+            <column name="status" value="AVAILABLE"/>
+            <column name="version" valueNumeric="0"/>
+        </insert>
+
+        <insert tableName="tickets">
+            <column name="event_id" valueComputed="(SELECT id FROM events WHERE name = 'Highload Java Conference 2026' LIMIT 1)"/>
+            <column name="seat_number" value="A-10"/>
+            <column name="price" valueNumeric="2500.00"/>
+            <column name="status" value="AVAILABLE"/>
+            <column name="version" valueNumeric="0"/>
+        </insert>
+
+        <insert tableName="tickets">
+            <column name="event_id" valueComputed="(SELECT id FROM events WHERE name = 'Highload Java Conference 2026' LIMIT 1)"/>
+            <column name="seat_number" value="A-11"/>
+            <column name="price" valueNumeric="2500.00"/>
+            <column name="status" value="AVAILABLE"/>
+            <column name="version" valueNumeric="0"/>
+        </insert>
+
+        <insert tableName="tickets">
+            <column name="event_id" valueComputed="(SELECT id FROM events WHERE name = 'Highload Java Conference 2026' LIMIT 1)"/>
+            <column name="seat_number" value="A-12"/>
+            <column name="price" valueNumeric="2500.00"/>
+            <column name="status" value="AVAILABLE"/>
+            <column name="version" valueNumeric="0"/>
+        </insert>
+    </changeSet>
+</databaseChangeLog>

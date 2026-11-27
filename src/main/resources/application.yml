@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/ticket_db
+    username: postgres
+    password: password
+    hikari:
+      connection-init-sql: "SET idle_in_transaction_session_timeout = 5000; SET statement_timeout = 10000;"
+
+  jpa:
+    show-sql: true
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        generate_statistics: false
+
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+    contexts: dev
+
+  data:
+    redis:
+      host: localhost
+      port: 6379

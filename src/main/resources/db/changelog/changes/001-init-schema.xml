@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+<changeSet id="001-init-schema" author="middle-java-dev">
+        <createTable tableName="events">
+            <column name="id" type="BIGSERIAL"><constraints primaryKey="true"/></column>
+            <column name="name" type="VARCHAR(255)"><constraints nullable="false"/></column>
+            <column name="event_date" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+
+        <createTable tableName="tickets">
+            <column name="id" type="BIGSERIAL"><constraints primaryKey="true"/></column>
+            <column name="event_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_tickets_event" references="events(id)"/>
+            </column>
+            <column name="seat_number" type="VARCHAR(50)"><constraints nullable="false"/></column>
+            <column name="price" type="DECIMAL(10,2)"><constraints nullable="false"/></column>
+            <column name="status" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="version" type="BIGINT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </createTable>
+
+        <createTable tableName="bookings">
+            <column name="id" type="BIGSERIAL"><constraints primaryKey="true"/></column>
+            <column name="ticket_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_bookings_ticket" references="tickets(id)"/>
+            </column>
+            <column name="user_id" type="VARCHAR(100)"><constraints nullable="false"/></column>
+            <column name="status" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="expires_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+
+        <createIndex indexName="idx_bookings_status_expires_at" tableName="bookings">
+            <column name="status"/>
+            <column name="expires_at"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="002-add-unique-active-booking-index" author="middle-java-dev">
+        <comment>
+            Частичный уникальный индекс (Defense in Depth): гарантирует на уровне самой БД,
+            что для одного билета (ticket_id) не может существовать одновременно двух активных
+            броней (PENDING или PAID), при этом не мешает хранить историю EXPIRED/CANCELLED.
+        </comment>
+
+        <sql>
+            CREATE UNIQUE INDEX uk_bookings_active_ticket
+                ON bookings (ticket_id)
+                WHERE status IN ('PENDING', 'PAID');
+        </sql>
+
+        <rollback>
+            <dropIndex indexName="uk_bookings_active_ticket" tableName="bookings"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="003-harden-schema-indexes-and-constraints" author="middle-java-dev">
+        <comment>
+            1. Добавляем уникальность места в рамках мероприятия (event_id, seat_number).
+            2. Заменяем полный индекс для джобы очистки на компактный частичный индекс (WHERE status = 'PENDING').
+            3. Добавляем CHECK-ограничения на статусы и цену (Defense in Depth).
+        </comment>
+
+        <sql>
+            -- 1. Защита от дублей мест на одно событие + индекс по event_id
+            ALTER TABLE tickets
+                ADD CONSTRAINT uk_tickets_event_seat UNIQUE (event_id, seat_number);
+
+            -- 2. Компактный частичный индекс специально для BookingExpirationJob
+            DROP INDEX IF EXISTS idx_bookings_status_expires_at;
+            CREATE INDEX idx_bookings_pending_expires_at
+                ON bookings (expires_at)
+                WHERE status = 'PENDING';
+
+            -- 3. CHECK-констрейнты на бизнес-инварианты
+            ALTER TABLE tickets
+                ADD CONSTRAINT chk_tickets_price_non_negative CHECK (price >= 0),
+                ADD CONSTRAINT chk_tickets_status CHECK (status IN ('AVAILABLE', 'RESERVED', 'SOLD'));
+
+            ALTER TABLE bookings
+                ADD CONSTRAINT chk_bookings_status CHECK (status IN ('PENDING', 'PAID', 'EXPIRED', 'CANCELLED'));
+        </sql>
+
+        <rollback>
+            <sql>
+                ALTER TABLE bookings DROP CONSTRAINT IF EXISTS chk_bookings_status;
+                ALTER TABLE tickets DROP CONSTRAINT IF EXISTS chk_tickets_status;
+                ALTER TABLE tickets DROP CONSTRAINT IF EXISTS chk_tickets_price_non_negative;
+
+                DROP INDEX IF EXISTS idx_bookings_pending_expires_at;
+                CREATE INDEX idx_bookings_status_expires_at ON bookings (status, expires_at);
+
+                ALTER TABLE tickets DROP CONSTRAINT IF EXISTS uk_tickets_event_seat;
+
+                DROP INDEX IF EXISTS uk_bookings_active_ticket;
+                CREATE UNIQUE INDEX uk_bookings_active_ticket
+                ON bookings (ticket_id)
+                WHERE status IN ('PENDING', 'CONFIRMED');
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

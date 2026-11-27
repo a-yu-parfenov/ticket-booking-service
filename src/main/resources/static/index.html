@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Ticket Booking Service — Demo UI</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; max-width: 850px; margin: 30px auto; padding: 0 20px; background: #f8fafc; color: #1e293b; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .controls { display: flex; gap: 15px; align-items: center; flex-wrap: wrap; }
+        select, input, button { padding: 8px 12px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 14px; }
+        button { cursor: pointer; background: #2563eb; color: white; border: none; font-weight: 500; }
+        button:hover { background: #1d4ed8; }
+        button.pay { background: #16a34a; }
+        button.pay:hover { background: #15803d; }
+        button.dup { background: #d97706; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; }
+        .ticket { border: 2px solid #e2e8f0; border-radius: 10px; padding: 15px; background: #fff; }
+        .ticket.AVAILABLE { border-color: #22c55e; }
+        .ticket.RESERVED { border-color: #eab308; background: #fefce8; }
+        .ticket.SOLD { border-color: #94a3b8; background: #f1f5f9; opacity: 0.8; }
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        .AVAILABLE .badge { background: #dcfce7; color: #166534; }
+        .RESERVED .badge { background: #fef08a; color: #854d0e; }
+        .SOLD .badge { background: #e2e8f0; color: #475569; }
+        #log { background: #0f172a; color: #38bdf8; padding: 15px; border-radius: 8px; font-family: monospace; font-size: 13px; max-height: 180px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+
+<h2>🎟️ Ticket Booking Service — Интерактивный стенд</h2>
+
+<div class="card controls">
+    <label>Пользователь: <input type="text" id="userId" value="user-1"></label>
+    <label>Стратегия блокировки:
+        <select id="strategy">
+            <option value="pessimisticStrategy">Pessimistic Lock (FOR UPDATE)</option>
+            <option value="optimisticStrategy">Optimistic Lock (@Version + Retry)</option>
+            <option value="distributedLockStrategy">Distributed Lock (Redisson)</option>
+        </select>
+    </label>
+    <button onclick="loadTickets()">🔄 Обновить зал</button>
+</div>
+
+<div class="card">
+    <h3>Билеты в продаже</h3>
+    <div id="tickets" class="grid">Загрузка...</div>
+</div>
+
+<div class="card" id="paymentPanel" style="display:none;">
+    <h3>💳 Активная бронь #<span id="activeBookingId"></span></h3>
+    <p>Idempotency-Key: <code id="idemKey"></code></p>
+    <button class="pay" onclick="payBooking(false)">Оплатить бронь</button>
+    <button class="dup" onclick="payBooking(true)">⚡ Повторить запрос с тем же ключом (Idempotency)</button>
+</div>
+
+<div class="card">
+    <h3>Лог HTTP-запросов</h3>
+    <div id="log">Готов к работе...</div>
+</div>
+
+<script>
+    let currentBookingId = null;
+    let currentIdempotencyKey = null;
+
+    function addLog(msg) {
+        const log = document.getElementById('log');
+        log.innerHTML = `[${new Date().toLocaleTimeString()}] ${msg}<br>` + log.innerHTML;
+    }
+
+    async function loadTickets() {
+        const res = await fetch('/api/v1/bookings/tickets');
+        const tickets = await res.json();
+        const container = document.getElementById('tickets');
+        container.innerHTML = tickets.map(t => `
+            <div class="ticket ${t.status}">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong>Место ${t.seatNumber}</strong>
+                    <span class="badge">${t.status}</span>
+                </div>
+                <p style="margin:8px 0; font-size:13px; color:#64748b;">${t.eventName}</p>
+                <p style="margin:8px 0; font-weight:bold;">${t.price} ₽</p>
+                ${t.status === 'AVAILABLE'
+            ? `<button onclick="bookTicket(${t.id})">Забронировать</button>`
+            : `<button disabled style="background:#cbd5e1; cursor:not-allowed;">Недоступен</button>`}
+            </div>
+        `).join('');
+    }
+
+    async function bookTicket(ticketId) {
+        const userId = document.getElementById('userId').value;
+        const strategy = document.getElementById('strategy').value;
+        addLog(`POST /api/v1/bookings (ticketId=${ticketId}, strategy=${strategy})...`);
+
+        const res = await fetch('/api/v1/bookings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticketId, userId, strategy })
+        });
+
+        if (res.ok) {
+            const booking = await res.json();
+            currentBookingId = booking.id;
+            currentIdempotencyKey = crypto.randomUUID();
+            document.getElementById('activeBookingId').innerText = currentBookingId;
+            document.getElementById('idemKey').innerText = currentIdempotencyKey;
+            document.getElementById('paymentPanel').style.display = 'block';
+            addLog(`✅ Бронь #${booking.id} создана! Истекает: ${new Date(booking.expiresAt).toLocaleTimeString()}`);
+        } else {
+            addLog(`❌ Ошибка бронирования: HTTP ${res.status}`);
+        }
+        loadTickets();
+    }
+
+    async function payBooking(isDuplicate) {
+        if (!currentBookingId) return;
+        addLog(`${isDuplicate ? '🔁 ПОВТОРНЫЙ' : '💳'} POST /api/v1/bookings/${currentBookingId}/pay [Idempotency-Key: ${currentIdempotencyKey.slice(0,8)}...]`);
+
+        const res = await fetch(`/api/v1/bookings/${currentBookingId}/pay`, {
+            method: 'POST',
+            headers: { 'Idempotency-Key': currentIdempotencyKey }
+        });
+
+        if (res.ok) {
+            const data = await res.json();
+            addLog(`✅ Ответ HTTP 200: статус брони = ${data.status} (повторного списания не произошло)`);
+        } else {
+            addLog(`❌ Ошибка оплаты: HTTP ${res.status}`);
+        }
+        loadTickets();
+    }
+
+    loadTickets();
+    setInterval(loadTickets, 10000); // Автообновление раз в 10 сек (удобно наблюдать за работой @Scheduled)
+</script>
+</body>
+</html>
