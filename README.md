@@ -13,7 +13,7 @@
 * **Distributed Coordination & Caching:** Redis 7, Redisson (`RLock`), Spring Data Redis
 * **Resilience & Error Handling:** Spring Retry (`@Retryable`), RFC 9457 (`ProblemDetail` через `@RestControllerAdvice`)
 * **Frontend (Demo UI):** Встроенный интерактивный веб-интерфейс (`index.html`) для визуального тестирования стратегий
-* **Testing:** JUnit 5, Testcontainers (Singleton PostgreSQL + Redis), `Hibernate Statistics` (контроль N+1), `MockMvc` (`@WebMvcTest`), `ExecutorService` + `CountDownLatch`
+* **Testing:** JUnit 5, Testcontainers (Singleton PostgreSQL + Redis), `MutableClock` (`threeten-extra`), `Hibernate Statistics` (контроль N+1), `MockMvc` (`@WebMvcTest`), `ExecutorService` + `CountDownLatch`
 * **Infrastructure:** Docker, Docker Compose, Maven
 
 ---
@@ -76,9 +76,6 @@ ticket-booking-service/
 ├── docker-compose.yml              # PostgreSQL 16 + Redis 7 для локального запуска
 ├── pom.xml
 ├── README.md
-├── docs/                           # Архитектурная документация и шпаргалки
-│   ├── adr/                        # Architecture Decision Records (ADR-001..003)
-│   └── guides/                     # Runbook по высоким нагрузкам, гайды по CTE, MVCC, @Transactional
 └── src/
     ├── main/
     │   ├── java/com/example/booking/
@@ -96,7 +93,9 @@ ticket-booking-service/
     │       └── static/
     │           └── index.html      # Встроенный веб-интерфейс для ручного тестирования
     └── test/java/com/example/booking/
-        ├── AbstractIntegrationTest.java                  # Singleton Testcontainers + очистка БД/Redis
+        ├── config/
+        │   └── TestClockConfig.java                      # @Primary MutableClock + диагностика контекста
+        ├── AbstractIntegrationTest.java                  # Singleton Testcontainers + сброс Clock + очистка БД/Redis
         ├── ConcurrencyBookingIntegrationTest.java        # Гонка 20 потоков на 1 билет для всех стратегий
         ├── PaymentServiceIntegrationTest.java            # Идемпотентность, TTL-защита, откат ключей, 10 потоков
         ├── PaymentVsExpirationRaceIntegrationTest.java   # Стресс-гонка (20 раундов) оплаты против фоновой джобы
@@ -158,16 +157,3 @@ curl -X POST http://localhost:8080/api/v1/bookings \
 curl -X POST http://localhost:8080/api/v1/bookings/1/pay \
   -H "Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000"
 ```
-
----
-
-## 📚 Документация и навигация по коду в IntelliJ IDEA
-
-1. **Архитектурная документация (`docs/`):**
-   * [docs/adr/README.md](docs/adr/README.md) — реестр архитектурных решений (ADR-001..003).
-   * В папке `docs/guides/` собраны **Production Runbook** (диагностика инцидентов и расчёт пула `HikariCP`) и глубокие шпаргалки по PostgreSQL CTE, уровням изоляции MVCC, `@Transactional` и `java.util.concurrent`.
-2. **Интерактивные разборы в коде (`//region ... //endregion`):**
-   * Ключевые классы и тесты содержат сворачиваемые блоки с разбором фактических SQL-запросов, таймаутов, механизмов Redis/Redisson и подводных камней.
-   * **Свернуть все регионы в IntelliJ IDEA:** `Ctrl + Shift + -` (`Cmd + Shift + -` на macOS).
-   * **Развернуть все регионы:** `Ctrl + Shift + +` (`Cmd + Shift + +` на macOS).
-   * Чтобы регионы сворачивались автоматически при открытии файлов: *Settings → Editor → General → Code Folding → Custom folding regions*.
