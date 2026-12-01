@@ -11,8 +11,8 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.concurrent.TimeUnit;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -25,13 +25,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest
-@Testcontainers
 class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -40,7 +37,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("1. Успешная оплата: статус брони -> PAID, статус билета -> SOLD, ключ в Redis -> COMPLETED")
     void shouldPayBookingSuccessfully() {
-        Booking booking = createTestBooking(OffsetDateTime.now().plusMinutes(5));
+        Booking booking = createTestBooking(OffsetDateTime.now(clock).plusMinutes(5));
         String idempotencyKey = UUID.randomUUID().toString();
 
         BookingResponseDto response = paymentService.payBooking(booking.getId(), idempotencyKey);
@@ -60,7 +57,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("2. Защита на лету (без доверия джобе): отказ в оплате, если TTL истек, даже при статусе PENDING")
     void shouldRejectPaymentWhenBookingExpiredEvenIfJobHasNotRunYet() {
         // Бронь в статусе PENDING, но expiresAt уже в прошлом
-        Booking expiredBooking = createTestBooking(OffsetDateTime.now().minusSeconds(10));
+        Booking expiredBooking = createTestBooking(OffsetDateTime.now(clock).minusSeconds(10));
         String idempotencyKey = UUID.randomUUID().toString();
 
         assertThatThrownBy(() -> paymentService.payBooking(expiredBooking.getId(), idempotencyKey))
@@ -79,7 +76,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("3. Идемпотентность: повторный запрос с тем же Idempotency-Key возвращает результат без ошибки")
     void shouldReturnExistingPaidBookingOnDuplicateIdempotencyKey() {
-        Booking booking = createTestBooking(OffsetDateTime.now().plusMinutes(5));
+        Booking booking = createTestBooking(OffsetDateTime.now(clock).plusMinutes(5));
         String idempotencyKey = UUID.randomUUID().toString();
 
         // Первый запрос — реальная оплата
@@ -94,7 +91,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("4. Многопоточный двойной клик: 10 потоков с одним Idempotency-Key -> строго 1 успешная транзакция")
     void shouldHandleConcurrentDuplicatePaymentRequestsSafely() throws Exception {
-        Booking booking = createTestBooking(OffsetDateTime.now().plusMinutes(5));
+        Booking booking = createTestBooking(OffsetDateTime.now(clock).plusMinutes(5));
         String sharedIdempotencyKey = UUID.randomUUID().toString();
 
         int threads = 10;
@@ -165,7 +162,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(redisTemplate.hasKey(redisKey)).isFalse();
 
         // 2. Повторная попытка с ТЕМ ЖЕ idempotencyKey для уже валидной брони должна пройти успешно!
-        Booking validBooking = createTestBooking(OffsetDateTime.now().plusMinutes(5));
+        Booking validBooking = createTestBooking(OffsetDateTime.now(clock).plusMinutes(5));
         BookingResponseDto response = paymentService.payBooking(validBooking.getId(), sharedIdempotencyKey);
 
         assertThat(response.status()).isEqualTo(BookingStatus.PAID.name());
@@ -178,7 +175,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
     private Booking createTestBooking(OffsetDateTime expiresAt) {
         Event event = eventRepository.save(Event.builder()
                 .name("Java Highload Meetup")
-                .eventDate(OffsetDateTime.now().plusDays(7))
+                .eventDate(OffsetDateTime.now(clock).plusDays(7))
                 .build());
 
         Ticket ticket = ticketRepository.save(Ticket.builder()
@@ -192,7 +189,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
                 .ticket(ticket)
                 .userId("user-42")
                 .status(BookingStatus.PENDING)
-                .createdAt(OffsetDateTime.now().minusMinutes(1))
+                .createdAt(OffsetDateTime.now(clock).minusMinutes(1))
                 .expiresAt(expiresAt)
                 .build());
     }

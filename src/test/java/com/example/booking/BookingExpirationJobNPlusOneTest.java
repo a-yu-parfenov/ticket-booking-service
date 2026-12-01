@@ -12,8 +12,6 @@ import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -21,8 +19,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
-@Testcontainers
 class BookingExpirationJobNPlusOneTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -37,12 +33,12 @@ class BookingExpirationJobNPlusOneTest extends AbstractIntegrationTest {
         // 1. Создаем мероприятие
         Event event = eventRepository.save(Event.builder()
                 .name("Highload Java Conf 2026")
-                .eventDate(OffsetDateTime.now().plusDays(10))
+                .eventDate(OffsetDateTime.now(clock).plusDays(10))
                 .build());
 
         // 2. Создаем 5 забронированных билетов и 5 ПРОСРОЧЕННЫХ броней
         int expiredCount = 5;
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = OffsetDateTime.now(clock);
 
         for (int i = 1; i <= expiredCount; i++) {
             Ticket ticket = ticketRepository.save(Ticket.builder()

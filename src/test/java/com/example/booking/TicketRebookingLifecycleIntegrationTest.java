@@ -41,7 +41,7 @@ class TicketRebookingLifecycleIntegrationTest extends AbstractIntegrationTest {
         // 1. Подготовка: создаём мероприятие и свободный билет (version == 0)
         Event event = eventRepository.save(Event.builder()
                 .name("Rebooking Lifecycle Summit")
-                .eventDate(OffsetDateTime.now().plusDays(20))
+                .eventDate(OffsetDateTime.now(clock).plusDays(20))
                 .build());
 
         Ticket ticket = ticketRepository.save(Ticket.builder()
@@ -63,8 +63,7 @@ class TicketRebookingLifecycleIntegrationTest extends AbstractIntegrationTest {
         assertThat(reservedTicket.getVersion()).isEqualTo(1L);
 
         // 3. Шаг 2: Имитируем истечение срока оплаты первой брони и запускаем фоновую очистку
-        firstBooking.setExpiresAt(OffsetDateTime.now().minusMinutes(1));
-        bookingRepository.save(firstBooking);
+        clock.add(java.time.Duration.ofMinutes(6));
 
         bookingExpirationJob.cleanupExpiredBookings();
 

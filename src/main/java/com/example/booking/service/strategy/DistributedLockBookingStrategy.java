@@ -11,6 +11,7 @@ import org.redisson.client.RedisException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -25,6 +26,7 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
     private final TransactionTemplate transactionTemplate;
     private final TicketRepository ticketRepository;
     private final BookingRepository bookingRepository;
+    private final Clock clock;
 
     @Override
     public Booking book(Long ticketId, String userId) {
@@ -77,8 +79,8 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
                         .ticket(ticket)
                         .userId(userId)
                         .status(BookingStatus.PENDING)
-                        .createdAt(OffsetDateTime.now())
-                        .expiresAt(OffsetDateTime.now().plusMinutes(5))
+                        .createdAt(OffsetDateTime.now(clock))
+                        .expiresAt(OffsetDateTime.now(clock).plusMinutes(5))
                         .build();
 
                 return bookingRepository.save(booking);
