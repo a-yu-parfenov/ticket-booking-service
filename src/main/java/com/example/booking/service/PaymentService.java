@@ -17,8 +17,8 @@ public class PaymentService {
 
     private final StringRedisTemplate redisTemplate;
     private final BookingRepository bookingRepository;
-    private final TicketRepository ticketRepository;
     private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
 
     public BookingResponseDto payBooking(Long bookingId, String idempotencyKey) {
         String redisKey = "idempotency:payment:" + idempotencyKey;
@@ -44,7 +44,8 @@ public class PaymentService {
                 if (booking.getStatus() == BookingStatus.PAID) {
                     return booking;
                 }
-                if (booking.getStatus() != BookingStatus.PENDING || booking.getExpiresAt().isBefore(OffsetDateTime.now())) {
+                if (booking.getStatus() != BookingStatus.PENDING
+                        || booking.getExpiresAt().isBefore(OffsetDateTime.now(clock))) {
                     throw new IllegalStateException("Booking is expired or invalid");
                 }
 

@@ -18,6 +18,7 @@
     <properties>
         <java.version>21</java.version>
         <redisson.version>3.35.0</redisson.version>
+        <threeten-extra.version>1.8.0</threeten-extra.version>
     </properties>
 
     <dependencies>
@@ -89,6 +90,12 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.threeten</groupId>
+            <artifactId>threeten-extra</artifactId>
+            <version>${threeten-extra.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

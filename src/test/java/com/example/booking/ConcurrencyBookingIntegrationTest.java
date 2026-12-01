@@ -10,11 +10,10 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.test.context.*;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -26,16 +25,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
-@SpringBootTest
-@Testcontainers
 @TestPropertySource(properties = "spring.liquibase.contexts=test")
 class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
-
-    @DynamicPropertySource
-    static void registerRedisProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.data.redis.host", REDIS::getHost);
-        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
-    }
 
     @Autowired
     private Map<String, BookingStrategy> strategies;
@@ -51,7 +42,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
     void shouldBookOnlyOneTicketWhen20ThreadsCompeteConcurrently(String strategyName) throws InterruptedException {
         Event event = eventRepository.save(Event.builder()
                 .name("Highload Java Meetup")
-                .eventDate(OffsetDateTime.now().plusDays(7))
+                .eventDate(OffsetDateTime.now(clock).plusDays(7))
                 .build());
 
         Ticket ticket = ticketRepository.save(Ticket.builder()
@@ -107,7 +98,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
         // 1. Подготовка: создаем мероприятие, билет и активную бронь
         Event event = eventRepository.save(Event.builder()
                 .name("Spring Boot Conf")
-                .eventDate(OffsetDateTime.now().plusDays(14))
+                .eventDate(OffsetDateTime.now(clock).plusDays(14))
                 .build());
 
         Ticket ticket = ticketRepository.save(Ticket.builder()
@@ -121,8 +112,8 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
                 .ticket(ticket)
                 .userId("user-42")
                 .status(BookingStatus.PENDING)
-                .createdAt(OffsetDateTime.now())
-                .expiresAt(OffsetDateTime.now().plusMinutes(5))
+                .createdAt(OffsetDateTime.now(clock))
+                .expiresAt(OffsetDateTime.now(clock).plusMinutes(5))
                 .build());
 
         String idempotencyKey = UUID.randomUUID().toString();
@@ -146,7 +137,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
         // 1. Подготовка данных в БД
         Event event = eventRepository.save(Event.builder()
                 .name("Highload Concurrency Conf")
-                .eventDate(OffsetDateTime.now().plusDays(10))
+                .eventDate(OffsetDateTime.now(clock).plusDays(10))
                 .build());
 
         Ticket ticket = ticketRepository.save(Ticket.builder()
@@ -160,8 +151,8 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
                 .ticket(ticket)
                 .userId("user-99")
                 .status(BookingStatus.PENDING)
-                .createdAt(OffsetDateTime.now())
-                .expiresAt(OffsetDateTime.now().plusMinutes(5))
+                .createdAt(OffsetDateTime.now(clock))
+                .expiresAt(OffsetDateTime.now(clock).plusMinutes(5))
                 .build());
 
         Long bookingId = booking.getId();
@@ -221,7 +212,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
         // 1. Подготовка данных в БД
         Event event = eventRepository.save(Event.builder()
                 .name("Zero-Mock Concurrency Conf")
-                .eventDate(OffsetDateTime.now().plusDays(10))
+                .eventDate(OffsetDateTime.now(clock).plusDays(10))
                 .build());
 
         Ticket ticket = ticketRepository.save(Ticket.builder()
@@ -235,8 +226,8 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
                 .ticket(ticket)
                 .userId("user-77")
                 .status(BookingStatus.PENDING)
-                .createdAt(OffsetDateTime.now())
-                .expiresAt(OffsetDateTime.now().plusMinutes(5))
+                .createdAt(OffsetDateTime.now(clock))
+                .expiresAt(OffsetDateTime.now(clock).plusMinutes(5))
                 .build());
 
         Long bookingId = booking.getId();
@@ -296,7 +287,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
         // 1. Подготовка: создаем 1 просроченную бронь и 1 актуальную бронь
         Event event = eventRepository.save(Event.builder()
                 .name("Rock Festival")
-                .eventDate(OffsetDateTime.now().plusDays(30))
+                .eventDate(OffsetDateTime.now(clock).plusDays(30))
                 .build());
 
         Ticket expiredTicket = ticketRepository.save(Ticket.builder()
@@ -317,16 +308,16 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
                 .ticket(expiredTicket)
                 .userId("slow-user")
                 .status(BookingStatus.PENDING)
-                .createdAt(OffsetDateTime.now().minusMinutes(10))
-                .expiresAt(OffsetDateTime.now().minusMinutes(5)) // Время истекло 5 минут назад
+                .createdAt(OffsetDateTime.now(clock).minusMinutes(10))
+                .expiresAt(OffsetDateTime.now(clock).minusMinutes(5)) // Время истекло 5 минут назад
                 .build());
 
         Booking activeBooking = bookingRepository.save(Booking.builder()
                 .ticket(activeTicket)
                 .userId("fast-user")
                 .status(BookingStatus.PENDING)
-                .createdAt(OffsetDateTime.now())
-                .expiresAt(OffsetDateTime.now().plusMinutes(5)) // Еще есть 5 минут на оплату
+                .createdAt(OffsetDateTime.now(clock))
+                .expiresAt(OffsetDateTime.now(clock).plusMinutes(5)) // Еще есть 5 минут на оплату
                 .build());
 
         // 2. Вызываем метод фоновой джобы напрямую (не ждем таймер @Scheduled в тесте)

@@ -1,5 +1,6 @@
 package com.example.booking;
 
+import com.example.booking.config.TestClockConfig;
 import com.example.booking.entity.Booking;
 import com.example.booking.entity.Event;
 import com.example.booking.entity.Ticket;
@@ -19,7 +20,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.time.temporal.ChronoUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,13 +41,16 @@ class PaymentVsExpirationRaceIntegrationTest extends AbstractIntegrationTest {
 
         Event event = eventRepository.save(Event.builder()
                 .name("Boundary Race Concert")
-                .eventDate(OffsetDateTime.now().plusDays(15))
+                .eventDate(OffsetDateTime.now(clock).plusDays(15))
                 .build());
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             for (int round = 1; round <= rounds; round++) {
-                // Создаём билет и бронь на самой границе истечения срока (через 15 мс)
+                final int currentRound = round;
+                clock.setInstant(TestClockConfig.DEFAULT_TEST_INSTANT);
+
+                // Создаём билет и бронь на самой границе истечения срока (через 1 с)
                 Ticket ticket = ticketRepository.save(Ticket.builder()
                         .event(event)
                         .seatNumber("RACE-" + round)
@@ -59,8 +62,8 @@ class PaymentVsExpirationRaceIntegrationTest extends AbstractIntegrationTest {
                         .ticket(ticket)
                         .userId("racer-" + round)
                         .status(BookingStatus.PENDING)
-                        .createdAt(OffsetDateTime.now().minusMinutes(5))
-                        .expiresAt(OffsetDateTime.now().plus(15, ChronoUnit.MILLIS))
+                        .createdAt(OffsetDateTime.now(clock).minusMinutes(5))
+                        .expiresAt(OffsetDateTime.now(clock).plusSeconds(1)) // Запас 1 сек от замороженного времени
                         .build());
 
                 Long bookingId = booking.getId();
@@ -84,11 +87,21 @@ class PaymentVsExpirationRaceIntegrationTest extends AbstractIntegrationTest {
                     }
                 });
 
-                // Поток 2: Фоновая джоба очистки запускается в ту же миллисекунду (с микропаузой на границу TTL)
+                // Поток 2: Фоновая джоба очистки
                 Future<Void> jobFuture = executor.submit(() -> {
                     readyLatch.countDown();
                     startLatch.await();
-                    Thread.sleep(15); // Попадаем ровно в момент истечения expiresAt
+
+                    if (currentRound % 2 == 0) {
+                        // В чётных раундах переводим часы ДО запуска джобы — победит ExpirationJob!
+                        clock.add(java.time.Duration.ofSeconds(2));
+                    } else {
+                        // В нечётных раундах даём микрофору оплате (10 мс), чтобы она вошла в транзакцию ДО истечения TTL,
+                        // а затем переводим часы, чтобы джоба ударила прямо в заблокированную строку (FOR UPDATE SKIP LOCKED)!
+                        Thread.sleep(10);
+                        clock.add(java.time.Duration.ofSeconds(2));
+                    }
+
                     bookingExpirationJob.cleanupExpiredBookings();
                     return null;
                 });
@@ -140,5 +153,8 @@ class PaymentVsExpirationRaceIntegrationTest extends AbstractIntegrationTest {
         System.out.println("Payment won (PAID + SOLD):      " + paymentWonCount.get());
         System.out.println("Expiration won (EXPIRED+AVAIL): " + expirationWonCount.get());
         System.out.println("=========================================");
+
+        assertThat(paymentWonCount.get()).as("Оплата должна победить хотя бы в части раундов").isPositive();
+        assertThat(expirationWonCount.get()).as("Джоба очистки должна победить хотя бы в части раундов").isPositive();
     }
 }

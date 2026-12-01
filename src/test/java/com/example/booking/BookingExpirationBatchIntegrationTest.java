@@ -33,7 +33,7 @@ class BookingExpirationBatchIntegrationTest extends AbstractIntegrationTest {
     void shouldProcessAllExpiredBookingsAcrossMultipleBatches() {
         int expiredCount = 250;
         int activeCount = 5;
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = OffsetDateTime.now(clock);
 
         // 1. Подготовка: 1 мероприятие, 255 билетов и 255 броней (250 просроченных + 5 активных)
         Event event = eventRepository.save(Event.builder()

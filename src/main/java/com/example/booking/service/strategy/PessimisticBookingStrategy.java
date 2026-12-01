@@ -11,6 +11,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -22,6 +23,7 @@ public class PessimisticBookingStrategy implements BookingStrategy {
 
     private final TicketRepository ticketRepository;
     private final BookingRepository bookingRepository;
+    private final Clock clock;
 
     @Override
     @Transactional(timeout = 5) // <-- Лимит на ВСЮ транзакцию целиком (в секундах). Ожидание + сама транзакция
@@ -70,8 +72,8 @@ public class PessimisticBookingStrategy implements BookingStrategy {
                 .ticket(ticket)
                 .userId(userId)
                 .status(BookingStatus.PENDING)
-                .createdAt(OffsetDateTime.now())
-                .expiresAt(OffsetDateTime.now().plusMinutes(5))
+                .createdAt(OffsetDateTime.now(clock))
+                .expiresAt(OffsetDateTime.now(clock).plusMinutes(5))
                 .build();
 
         Booking savedBooking = bookingRepository.save(booking);
