@@ -35,9 +35,10 @@ jobs:
 
       # 4. Собираем проект и запускаем все Unit, WebMvc и Testcontainers тесты
       - name: Build and run tests with Maven
-        env:
-          DOCKER_HOST: unix:///var/run/docker.sock
-        run: mvn -B clean verify
+        run: |
+          export DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+          echo "Using DOCKER_HOST=$DOCKER_HOST"
+          mvn -B clean verify
 
       # 5. Публикуем отчёт о прохождении тестов JUnit в интерфейс GitHub Actions
       - name: Publish Test Report
