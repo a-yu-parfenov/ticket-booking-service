@@ -15,7 +15,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.concurrent.TimeUnit;
 
-// Архитектурный разбор стратегии: docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#1-архитектурный-обзор-зачем-это-нужно-и-где-подводные-камни
+// Архитектурный разбор стратегии: https://github.com/a-yu-parfenov/ticket-booking-service/blob/docs/code-walkthrough/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#1-архитектурный-обзор-зачем-это-нужно-и-где-подводные-камни
 @Slf4j
 @Service("distributedLockStrategy")
 @RequiredArgsConstructor
@@ -31,7 +31,7 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
     public Booking book(Long ticketId, String userId) {
         String lockKey = "lock:ticket:" + ticketId;
 
-        // Разбор (устройство ключа Hash в Redis): docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-1-создание-дескриптора-блокировки
+        // Разбор (устройство ключа Hash в Redis): https://github.com/a-yu-parfenov/ticket-booking-service/blob/docs/code-walkthrough/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-1-создание-дескриптора-блокировки
         RLock lock = redissonClient.getLock(lockKey);
 
         log.debug("Attempting to acquire distributed lock. lockKey={}, ticketId={}, userId={}",
@@ -41,7 +41,7 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
         long lockAcquiredNs = 0L;
 
         try {
-            // Разбор (Lua-скрипты, Pub/Sub и Watchdog): docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-2-захват-лока-trylock-pubsub-и-механизм-watchdog
+            // Разбор (Lua-скрипты, Pub/Sub и Watchdog): https://github.com/a-yu-parfenov/ticket-booking-service/blob/docs/code-walkthrough/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-2-захват-лока-trylock-pubsub-и-механизм-watchdog
             boolean acquired = lock.tryLock(5, TimeUnit.SECONDS);
 
             long lockWaitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - waitStartNs);
@@ -61,7 +61,7 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
                         lockKey, ticketId, userId, lockWaitMs);
             }
 
-            // Разбор (почему TransactionTemplate, а не @Transactional): docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-3-программная-транзакция-внутри-блокировки
+            // Разбор (почему TransactionTemplate, а не @Transactional): https://github.com/a-yu-parfenov/ticket-booking-service/blob/docs/code-walkthrough/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-3-программная-транзакция-внутри-блокировки
             Booking savedBooking = transactionTemplate.execute(status -> {
                 Ticket ticket = ticketRepository.findById(ticketId)
                         .orElseThrow(() -> {
@@ -97,7 +97,7 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
             return savedBooking;
 
         } catch (InterruptedException e) {
-            // Разбор (флаг прерывания потока и RedisException): docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-4-обработка-исключений-interruptedexception-и-redisexception
+            // Разбор (флаг прерывания потока и RedisException): https://github.com/a-yu-parfenov/ticket-booking-service/blob/docs/code-walkthrough/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-4-обработка-исключений-interruptedexception-и-redisexception
             Thread.currentThread().interrupt();
             long waitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - waitStartNs);
             log.error("Thread interrupted while waiting for distributed lock. lockKey={}, ticketId={}, userId={}, waitMs={}",
@@ -111,7 +111,7 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
             throw e;
 
         } finally {
-            // Разбор (безопасный unlock и защита от перезаписи return): docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-5-безопасное-освобождение-блокировки-в-finally
+            // Разбор (безопасный unlock и защита от перезаписи return): https://github.com/a-yu-parfenov/ticket-booking-service/blob/docs/code-walkthrough/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-5-безопасное-освобождение-блокировки-в-finally
             if (lock.isHeldByCurrentThread()) {
                 try {
                     lock.unlock();

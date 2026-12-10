@@ -1,0 +1,76 @@
+<svg class="light" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 954.5 204" width="954.5" height="204" id="m5c05ce__root" data-diagram-type="ascii">
+  <style data-mercat-style="universal">.mercat text{font-family:'Google Sans',Roboto,Arial,sans-serif;fill:var(--m-text);dominant-baseline:central}.mercat .m-node .m-shape{fill:var(--m-node-fill);stroke:var(--m-node-stroke);stroke-width:1.5px}.mercat .m-edge .m-path{fill:none;stroke:var(--m-line);stroke-width:1.5px}.mercat .m-note .m-shape{fill:var(--m-note-fill);stroke:var(--m-note-stroke);stroke-width:1px}.mercat .m-note .m-label{fill:var(--m-note-text)}.mercat .t-label{font-size:13px;font-weight:500}</style>
+  <style data-mercat-style="theme-light">#m5c05ce__root{--m-bg:#ffffff;--m-text:#1f1f1f;--m-line:#545454;--m-node-fill:#f8f9fa;--m-node-stroke:#747775;--m-note-fill:#fef9e7;--m-note-stroke:#f39c12;--m-note-text:#1f1f1f}</style>
+  <style data-mercat-style="theme-dark">#m5c05ce__root.dark{--m-bg:#1f1f1f;--m-text:#e3e3e3;--m-line:#bfbfbf;--m-node-fill:#2d2e30;--m-node-stroke:#8e918f;--m-note-fill:#69550d;--m-note-stroke:#f39c12;--m-note-text:#e3e3e3}</style>
+  <style data-mercat-style="type">#m5c05ce__root .rect-pill,#m5c05ce__root .stadium-pill{fill:var(--m-bg);stroke:var(--m-node-stroke);stroke-width:1.5px}#m5c05ce__root .label-text{fill:var(--m-text);font-size:13px;font-weight:500;white-space:pre}#m5c05ce__root .arrow-line,#m5c05ce__root .bus-line{fill:none;stroke:var(--m-line);stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}#m5c05ce__root .annotation-text{fill:var(--m-text);font-size:12px;font-weight:500;white-space:pre}</style>
+  <style data-mercat-style="diagram">#m5c05ce__root text{font-family:Google Sans Mono, Roboto Mono, monospace}</style>
+  <g class="mercat mercat-ascii">
+    <defs>
+      <marker id="m5c05ce__mk-arrow" refX="9.45" refY="3.4" markerWidth="10.8" markerHeight="6.8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+        <path d="M 0 0 L 10.8 3.4 L 0 6.8 Z" class="m-marker" fill="var(--m-line)" stroke="none"/>
+      </marker>
+    </defs>
+    <g class="m-node shape inner" id="m5c05ce__node__n0" data-role="step">
+      <rect x="17" y="37" width="140.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="87.25" y="47" class="m-label t-label label-text" text-anchor="middle">1. Захват RLock</text>
+    </g>
+    <g class="m-node shape inner" id="m5c05ce__node__n1" data-role="step">
+      <rect x="204" y="37" width="514.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="461.25" y="47" class="m-label t-label label-text" text-anchor="middle">2. BEGIN TX ──► Ticket: AVAILABLE -&gt; RESERVED ──► COMMIT TX</text>
+    </g>
+    <g class="m-node shape inner" id="m5c05ce__node__n2" data-role="step">
+      <rect x="765" y="37" width="174.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="852.25" y="47" class="m-label t-label label-text" text-anchor="middle">3. unlock() в Redis</text>
+    </g>
+    <g class="m-node shape inner" id="m5c05ce__node__n3" data-role="step">
+      <rect x="17" y="103" width="421" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="227.5" y="113" class="m-label t-label label-text" text-anchor="middle">........... спит на Pub/Sub семафоре ...........</text>
+    </g>
+    <g class="m-node shape inner" id="m5c05ce__node__n4" data-role="step">
+      <rect x="587.35" y="103" width="121.8" height="20" rx="10" ry="10" class="m-shape stadium-pill"/>
+      <text x="648.25" y="113" class="m-label t-label label-text" text-anchor="middle">пробуждение</text>
+    </g>
+    <g class="m-node shape inner" id="m5c05ce__node__n5" data-role="step">
+      <rect x="153" y="169" width="140.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="223.25" y="179" class="m-label t-label label-text" text-anchor="middle">4. Захват RLock</text>
+    </g>
+    <g class="m-node shape inner" id="m5c05ce__node__n6" data-role="step">
+      <rect x="340" y="169" width="412.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="546.25" y="179" class="m-label t-label label-text" text-anchor="middle">5. BEGIN TX ──► Ticket: RESERVED -&gt; Отказ (409)</text>
+    </g>
+    <g class="m-node shape inner" id="m5c05ce__node__n7" data-role="step">
+      <rect x="799" y="169" width="106.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="852.25" y="179" class="m-label t-label label-text" text-anchor="middle">6. unlock()</text>
+    </g>
+    <g class="m-edge" id="m5c05ce__edge__n0__n1__0" data-role="connector">
+      <line x1="157.5" y1="47" x2="202.65" y2="47" class="m-path arrow-line" marker-end="url(#m5c05ce__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m5c05ce__edge__n1__n2__0" data-role="connector">
+      <line x1="718.5" y1="47" x2="763.65" y2="47" class="m-path arrow-line" marker-end="url(#m5c05ce__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m5c05ce__edge__n4__n3__0" data-role="connector">
+      <line x1="587.35" y1="113" x2="439.35" y2="113" class="m-path arrow-line" marker-end="url(#m5c05ce__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m5c05ce__edge__n4__pt__0" data-role="connector">
+      <line x1="709.15" y1="113" x2="835.25" y2="113" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m5c05ce__edge__n5__n6__0" data-role="connector">
+      <line x1="293.5" y1="179" x2="338.65" y2="179" class="m-path arrow-line" marker-end="url(#m5c05ce__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m5c05ce__edge__n6__n7__0" data-role="connector">
+      <line x1="752.5" y1="179" x2="797.65" y2="179" class="m-path arrow-line" marker-end="url(#m5c05ce__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m5c05ce__edge__n3__n5__0" data-role="connector">
+      <line x1="231.75" y1="123" x2="231.75" y2="167.65" class="m-path arrow-line" marker-end="url(#m5c05ce__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m5c05ce__edge__n2__pt__0" data-role="connector">
+      <line x1="835.25" y1="57" x2="835.25" y2="113" class="m-path bus-line"/>
+    </g>
+    <g class="m-node m-note" id="m5c05ce__note__a0" data-role="annotation">
+      <text x="15" y="25" class="m-label t-label annotation-text" text-anchor="start">Поток А (успешная бронь):</text>
+    </g>
+    <g class="m-node m-note" id="m5c05ce__note__a1" data-role="annotation">
+      <text x="15" y="91" class="m-label t-label annotation-text" text-anchor="start">Поток Б (конкурент):</text>
+    </g>
+  </g>
+</svg>
