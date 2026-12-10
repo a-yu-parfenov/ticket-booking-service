@@ -29,7 +29,7 @@ public class OptimisticBookingStrategy implements BookingStrategy {
     @Retryable(
             retryFor = ObjectOptimisticLockingFailureException.class,
             maxAttempts = 4,
-            backoff = @Backoff(delay = 30, multiplier = 2)
+            backoff = @Backoff(delay = 30, multiplier = 2, random = true)
     )
     @Transactional
     public Booking book(Long ticketId, String userId) {
