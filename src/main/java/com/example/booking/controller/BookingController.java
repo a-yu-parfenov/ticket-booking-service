@@ -12,11 +12,13 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+// Архитектурный разбор контроллера: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/controller/booking-controller.md
 @RestController
 @RequestMapping("/api/v1/bookings")
 @RequiredArgsConstructor
 public class BookingController {
 
+    // Разбор (паттерн Strategy через Spring DI Map<String, BookingStrategy>): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/controller/booking-controller.md#шаг-1-динамический-выбор-алгоритма-паттерн-strategy-через-mapstring-bookingstrategy
     private final Map<String, BookingStrategy> strategies;
 
     private final PaymentService paymentService;
@@ -25,6 +27,7 @@ public class BookingController {
 
     public record TicketViewDto(Long id, String eventName, String seatNumber, java.math.BigDecimal price, String status) {}
 
+    // Разбор (чтение без LazyInitializationException и N+1 при open-in-view=false): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/controller/booking-controller.md#шаг-2-чтение-списка-билетов-без-lazyinitializationexception-и-n1-getalltickets
     @GetMapping("/tickets")
     public List<TicketViewDto> getAllTickets() {
         return ticketRepository.findAllWithEventOrderByIdAsc().stream()
@@ -38,6 +41,7 @@ public class BookingController {
                 .toList();
     }
 
+    // Разбор (REST-статусы 201 vs 200 и передача Idempotency-Key в заголовке): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/controller/booking-controller.md#шаг-3-rest-семантика-и-идемпотентность-через-http-заголовок-idempotency-key
     @PostMapping
     public ResponseEntity<BookingResponseDto> createBooking(@RequestBody BookingRequestDto request) {
         String strategyKey = request.strategy() != null ? request.strategy() : "pessimisticStrategy";

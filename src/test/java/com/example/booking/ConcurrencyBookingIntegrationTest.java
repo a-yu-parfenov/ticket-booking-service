@@ -14,17 +14,18 @@ import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.test.context.*;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.reset;
-
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.reset;
+
+// Архитектурный разбор конкурентных интеграционных тестов: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/concurrency-booking-integration-test.md
 @TestPropertySource(properties = "spring.liquibase.contexts=test")
 class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
 
@@ -37,6 +38,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
     @SpyBean
     private TransactionTemplate transactionTemplate;
 
+    // Разбор (механика 3 барьеров CountDownLatch и пул HikariCP): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/concurrency-booking-integration-test.md#сценарий-1-гонка-20-потоков-за-1-билет-parameterizedtest--3-барьера-countdownlatch
     @ParameterizedTest
     @ValueSource(strings = {"optimisticStrategy", "pessimisticStrategy", "distributedLockStrategy"})
     void shouldBookOnlyOneTicketWhen20ThreadsCompeteConcurrently(String strategyName) throws InterruptedException {
@@ -93,6 +95,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
         assertEquals(TicketStatus.RESERVED, finalTicket.getStatus(), "Билет должен перейти в статус RESERVED");
     }
 
+    // Разбор (последовательный идемпотентный ретрай SET NX -> COMPLETED): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/concurrency-booking-integration-test.md#сценарий-2-последовательный-идемпотентный-ретрай-оплаты-set-nx--completed
     @Test
     void shouldHandleIdempotentPaymentSafelyOnDuplicateRequests() {
         // 1. Подготовка: создаем мероприятие, билет и активную бронь
@@ -132,6 +135,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
         assertEquals(TicketStatus.SOLD, soldTicket.getStatus());
     }
 
+    // Разбор (детерминированная гонка со @SpyBean и CountDownLatch): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/concurrency-booking-integration-test.md#сценарий-3-детерминированная-гонка-двух-потоков-со-spybean-processing
     @Test
     void shouldRejectConcurrentDuplicatePaymentWhileFirstIsInProgress() throws Exception {
         // 1. Подготовка данных в БД
@@ -207,6 +211,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    // Разбор (честная Black-Box гонка двух потоков без моков): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/concurrency-booking-integration-test.md#сценарий-4-честная-гонка-двух-потоков-без-моков-black-box-тест-на-двойной-клик
     @Test
     void shouldRejectConcurrentDuplicatePaymentWithoutMocks() throws InterruptedException {
         // 1. Подготовка данных в БД
@@ -282,6 +287,7 @@ class ConcurrencyBookingIntegrationTest extends AbstractIntegrationTest {
         assertEquals(BookingStatus.PAID, finalBooking.getStatus());
     }
 
+    // Разбор (проверка фоновой очистки и роль clearAutomatically = true): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/concurrency-booking-integration-test.md#сценарий-5-проверка-фоновой-очистки-bookingexpirationjob-и-clearautomatically--true
     @Test
     void shouldReleaseExpiredBookingsAndMakeTicketsAvailableAgain() {
         // 1. Подготовка: создаем 1 просроченную бронь и 1 актуальную бронь

@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+// Архитектурный разбор гонки на границе TTL: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/payment-vs-expiration-race-test.md
 class PaymentVsExpirationRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -32,6 +33,7 @@ class PaymentVsExpirationRaceIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private BookingExpirationJob bookingExpirationJob;
 
+    // Разбор (управляемая гонка 20 раундов с MutableClock и инвариант агрегата): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/payment-vs-expiration-race-test.md#шаг-1-управляемая-гонка-на-20-раундов-с-помощью-mutableclock
     @Test
     @DisplayName("Гонка на границе TTL (20 раундов): PaymentService vs BookingExpirationJob без рассинхронизации статусов")
     void shouldMaintainStrictConsistencyWhenPaymentAndExpirationJobRace() throws Exception {
@@ -117,7 +119,7 @@ class PaymentVsExpirationRaceIntegrationTest extends AbstractIntegrationTest {
                     bookingExpirationJob.cleanupExpiredBookings();
                 }
 
-                // Проверяем строгий инвариант согласованности между Booking, Ticket и Redis
+                // Разбор (проверка строгого инварианта PAID+SOLD vs EXPIRED+AVAILABLE): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/payment-vs-expiration-race-test.md#шаг-2-проверка-жёсткого-инварианта-агрегата-booking--ticket--redis
                 Booking finalBooking = bookingRepository.findById(bookingId).orElseThrow();
                 Ticket finalTicket = ticketRepository.findById(ticketId).orElseThrow();
 

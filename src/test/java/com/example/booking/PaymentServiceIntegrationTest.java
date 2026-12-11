@@ -29,11 +29,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+// Архитектурный разбор интеграционных тестов платёжного контура: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/payment-service-integration-test.md
 class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private PaymentService paymentService;
 
+    // Разбор (сквозной Happy Path: агрегат в PostgreSQL и финализация COMPLETED в Redis): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/payment-service-integration-test.md#сценарий-1-сквозной-happy-path-booking---paid-ticket---sold-redis---completed
     @Test
     @DisplayName("1. Успешная оплата: статус брони -> PAID, статус билета -> SOLD, ключ в Redis -> COMPLETED")
     void shouldPayBookingSuccessfully() {
@@ -53,6 +55,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("COMPLETED");
     }
 
+    // Разбор (ленивая проверка TTL в «сером окне» до запуска фоновой джобы): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/payment-service-integration-test.md#сценарий-2-ленивая-проверка-ttl-в-сером-окне-до-запуска-фоновой-джобы-defense-in-depth
     @Test
     @DisplayName("2. Защита на лету (без доверия джобе): отказ в оплате, если TTL истек, даже при статусе PENDING")
     void shouldRejectPaymentWhenBookingExpiredEvenIfJobHasNotRunYet() {
@@ -73,6 +76,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(redisTemplate.hasKey("idempotency:payment:" + idempotencyKey)).isFalse();
     }
 
+    // Разбор (последовательный ретрай COMPLETED и защита от LazyInitializationException): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/payment-service-integration-test.md#сценарий-3-последовательный-идемпотентный-ретрай-completed--join-fetch-без-транзакции
     @Test
     @DisplayName("3. Идемпотентность: повторный запрос с тем же Idempotency-Key возвращает результат без ошибки")
     void shouldReturnExistingPaidBookingOnDuplicateIdempotencyKey() {
@@ -88,6 +92,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(secondResponse.status()).isEqualTo(BookingStatus.PAID.name());
     }
 
+    // Разбор (шквальный двойной клик 10 потоков, математика successCount >= 1 и List<Future>): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/payment-service-integration-test.md#сценарий-4-многопоточный-двойной-клик-10-потоков-с-одним-idempotency-key
     @Test
     @DisplayName("4. Многопоточный двойной клик: 10 потоков с одним Idempotency-Key -> строго 1 успешная транзакция")
     void shouldHandleConcurrentDuplicatePaymentRequestsSafely() throws Exception {
@@ -103,33 +108,36 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
         AtomicInteger inProgressRejectCount = new AtomicInteger(0);
         List<Future<?>> futures = new ArrayList<>();
 
-        for (int i = 0; i < threads; i++) {
-            futures.add(executor.submit((Callable<Void>) () -> {
-                readyLatch.countDown();
-                startLatch.await(); // Одновременный старт всех 10 потоков
-                try {
-                    BookingResponseDto dto = paymentService.payBooking(booking.getId(), sharedIdempotencyKey);
-                    if (BookingStatus.PAID.name().equals(dto.status())) {
-                        successCount.incrementAndGet();
+        try {
+            for (int i = 0; i < threads; i++) {
+                futures.add(executor.submit((Callable<Void>) () -> {
+                    readyLatch.countDown();
+                    startLatch.await(); // Одновременный старт всех 10 потоков
+                    try {
+                        BookingResponseDto dto = paymentService.payBooking(booking.getId(), sharedIdempotencyKey);
+                        if (BookingStatus.PAID.name().equals(dto.status())) {
+                            successCount.incrementAndGet();
+                        }
+                    } catch (IllegalStateException ex) {
+                        if (ex.getMessage().contains("already in progress")) {
+                            inProgressRejectCount.incrementAndGet();
+                        } else {
+                            throw ex;
+                        }
                     }
-                } catch (IllegalStateException ex) {
-                    if (ex.getMessage().contains("already in progress")) {
-                        inProgressRejectCount.incrementAndGet();
-                    } else {
-                        throw ex;
-                    }
-                }
-                return null;
-            }));
-        }
+                    return null;
+                }));
+            }
 
-        readyLatch.await(5, TimeUnit.SECONDS);
-        startLatch.countDown();
+            readyLatch.await(5, TimeUnit.SECONDS);
+            startLatch.countDown();
 
-        for (Future<?> future : futures) {
-            future.get(10, TimeUnit.SECONDS);
+            for (Future<?> future : futures) {
+                future.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
         }
-        executor.shutdown();
 
         System.out.println("=========================================");
         System.out.println("Concurrent payment threads: " + threads);
@@ -147,6 +155,7 @@ class PaymentServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(finalTicket.getStatus()).isEqualTo(TicketStatus.SOLD);
     }
 
+    // Разбор (самовосстановление: откат ключа при ошибке БД и повторная оплата): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/payment-service-integration-test.md#сценарий-5-самовосстановление-откат-ключа-при-ошибке-бд-и-повторная-оплата-тем-же-ключом
     @Test
     @DisplayName("5. Откат ключа идемпотентности при ошибке: ключ удаляется из Redis и позволяет повторить оплату")
     void shouldRollbackIdempotencyKeyOnFailureAndAllowSubsequentRetryWithSameKey() {

@@ -21,6 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+// Архитектурный разбор сквозного жизненного цикла билета и Partial Unique Index: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/ticket-rebooking-lifecycle-test.md
 class TicketRebookingLifecycleIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -32,6 +33,7 @@ class TicketRebookingLifecycleIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private PaymentService paymentService;
 
+    // Разбор (траектория версий @Version 0->1->2->3->4 и Partial Unique Index в PostgreSQL): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/ticket-rebooking-lifecycle-test.md#шаг-1-бронирование-истечение-ttl-через-mutableclock-и-возврат-билета-в-продажу
     @ParameterizedTest
     @ValueSource(strings = {"optimisticStrategy", "pessimisticStrategy", "distributedLockStrategy"})
     @DisplayName("Полный цикл: бронь -> истечение TTL -> возврат в продажу -> повторная бронь и оплата новым клиентом")
@@ -54,7 +56,7 @@ class TicketRebookingLifecycleIntegrationTest extends AbstractIntegrationTest {
         Long ticketId = ticket.getId();
         assertThat(ticket.getVersion()).isZero();
 
-        // 2. Шаг 1: Пользователь А бронирует билет (AVAILABLE -> RESERVED)
+        // Шаг 1: Пользователь А бронирует билет (AVAILABLE -> RESERVED)
         Booking firstBooking = strategy.book(ticketId, "user-A");
         assertThat(firstBooking.getStatus()).isEqualTo(BookingStatus.PENDING);
 
@@ -62,18 +64,18 @@ class TicketRebookingLifecycleIntegrationTest extends AbstractIntegrationTest {
         assertThat(reservedTicket.getStatus()).isEqualTo(TicketStatus.RESERVED);
         assertThat(reservedTicket.getVersion()).isEqualTo(1L);
 
-        // 3. Шаг 2: Имитируем истечение срока оплаты первой брони и запускаем фоновую очистку
+        // Шаг 2: Перематываем время на +6 минут и запускаем фоновую очистку
         clock.add(java.time.Duration.ofMinutes(6));
-
         bookingExpirationJob.cleanupExpiredBookings();
 
         Booking expiredBooking = bookingRepository.findById(firstBooking.getId()).orElseThrow();
         Ticket releasedTicket = ticketRepository.findById(ticketId).orElseThrow();
         assertThat(expiredBooking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(releasedTicket.getStatus()).isEqualTo(TicketStatus.AVAILABLE);
-        assertThat(releasedTicket.getVersion()).isEqualTo(2L); // Версия выросла в нативном CTE!
+        assertThat(releasedTicket.getVersion()).isEqualTo(2L);
 
-        // 4. Шаг 3: Пользователь Б повторно бронирует этот же освободившийся билет
+        // Разбор (повторная бронь вторым клиентом и работа Partial Unique Index): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/ticket-rebooking-lifecycle-test.md#шаг-2-повторное-бронирование-новым-покупателем-и-защита-на-уровне-схемы-postgresql
+        // Шаг 3: Пользователь Б повторно бронирует этот же освободившийся билет
         Booking secondBooking = strategy.book(ticketId, "user-B");
         assertThat(secondBooking.getId()).isNotEqualTo(firstBooking.getId());
         assertThat(secondBooking.getStatus()).isEqualTo(BookingStatus.PENDING);
@@ -82,7 +84,7 @@ class TicketRebookingLifecycleIntegrationTest extends AbstractIntegrationTest {
         assertThat(reReservedTicket.getStatus()).isEqualTo(TicketStatus.RESERVED);
         assertThat(reReservedTicket.getVersion()).isEqualTo(3L);
 
-        // 5. Шаг 4: Пользователь Б успешно оплачивает свою бронь
+        // Шаг 4: Пользователь Б успешно оплачивает свою бронь
         BookingResponseDto paidDto = paymentService.payBooking(secondBooking.getId(), UUID.randomUUID().toString());
         assertThat(paidDto.status()).isEqualTo(BookingStatus.PAID.name());
 

@@ -15,10 +15,13 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.threeten.extra.MutableClock;
 
+// Архитектурный разбор тестовой инфраструктуры: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/abstract-integration-test.md
+// Разбор (кэширование ApplicationContext в Spring Test): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/abstract-integration-test.md#шаг-1-кэширование-applicationcontext-в-spring-test-springboottest--import
 @SpringBootTest
 @Import(TestClockConfig.class)
 public abstract class AbstractIntegrationTest {
 
+    // Разбор (Singleton Testcontainers, сторож Ryuk и @ServiceConnection): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/abstract-integration-test.md#шаг-2-паттерн-singleton-testcontainers-и-магия-serviceconnection
     @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
@@ -46,6 +49,7 @@ public abstract class AbstractIntegrationTest {
     @Autowired
     protected MutableClock clock;
 
+    // Разбор (почему не @Transactional на тесте, deleteAllInBatch и порядок FK): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/abstract-integration-test.md#шаг-3-сброс-виртуального-времени-и-очистка-бд--redis-перед-каждым-тестом-beforeeach
     @BeforeEach
     void resetClock() {
         clock.setInstant(TestClockConfig.DEFAULT_TEST_INSTANT);
