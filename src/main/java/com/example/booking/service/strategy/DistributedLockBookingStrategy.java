@@ -12,11 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.concurrent.TimeUnit;
 
+// Архитектурный разбор стратегии: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#1-архитектурный-обзор-зачем-это-нужно-и-где-подводные-камни
 @Slf4j
 @Service("distributedLockStrategy")
 @RequiredArgsConstructor
@@ -31,17 +30,21 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
     @Override
     public Booking book(Long ticketId, String userId) {
         String lockKey = "lock:ticket:" + ticketId;
+
+        // Разбор (устройство ключа Hash в Redis): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-1-создание-дескриптора-блокировки
         RLock lock = redissonClient.getLock(lockKey);
 
         log.debug("Attempting to acquire distributed lock. lockKey={}, ticketId={}, userId={}",
                 lockKey, ticketId, userId);
-        Instant waitStart = Instant.now();
-        Instant lockAcquiredAt = null;
+
+        long waitStartNs = System.nanoTime();
+        long lockAcquiredNs = 0L;
 
         try {
+            // Разбор (Lua-скрипты, Pub/Sub и Watchdog): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-2-захват-лока-trylock-pubsub-и-механизм-watchdog
             boolean acquired = lock.tryLock(5, TimeUnit.SECONDS);
 
-            long lockWaitMs = Duration.between(waitStart, Instant.now()).toMillis();
+            long lockWaitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - waitStartNs);
 
             if (!acquired) {
                 log.warn("Failed to acquire distributed lock within timeout. lockKey={}, ticketId={}, userId={}, waitMs={}",
@@ -49,7 +52,7 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
                 throw new IllegalStateException("Could not acquire lock for ticket: " + ticketId);
             }
 
-            lockAcquiredAt = Instant.now();
+            lockAcquiredNs = System.nanoTime();
             if (lockWaitMs > 500) {
                 log.warn("High distributed lock contention detected: long wait time. lockKey={}, ticketId={}, userId={}, lockWaitMs={}",
                         lockKey, ticketId, userId, lockWaitMs);
@@ -58,6 +61,7 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
                         lockKey, ticketId, userId, lockWaitMs);
             }
 
+            // Разбор (почему TransactionTemplate, а не @Transactional): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-3-программная-транзакция-внутри-блокировки
             Booking savedBooking = transactionTemplate.execute(status -> {
                 Ticket ticket = ticketRepository.findById(ticketId)
                         .orElseThrow(() -> {
@@ -86,30 +90,34 @@ public class DistributedLockBookingStrategy implements BookingStrategy {
                 return bookingRepository.save(booking);
             });
 
-            long lockHoldMs = Duration.between(lockAcquiredAt, Instant.now()).toMillis();
+            long lockHoldMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lockAcquiredNs);
             log.info("Ticket successfully reserved via distributed lock. bookingId={}, ticketId={}, userId={}, lockWaitMs={}, lockHoldMs={}",
                     savedBooking != null ? savedBooking.getId() : null, ticketId, userId, lockWaitMs, lockHoldMs);
 
             return savedBooking;
 
         } catch (InterruptedException e) {
+            // Разбор (флаг прерывания потока и RedisException): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-4-обработка-исключений-interruptedexception-и-redisexception
             Thread.currentThread().interrupt();
-            long waitMs = Duration.between(waitStart, Instant.now()).toMillis();
+            long waitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - waitStartNs);
             log.error("Thread interrupted while waiting for distributed lock. lockKey={}, ticketId={}, userId={}, waitMs={}",
                     lockKey, ticketId, userId, waitMs, e);
             throw new IllegalStateException("Thread interrupted while acquiring lock", e);
+
         } catch (RedisException e) {
-            long waitMs = Duration.between(waitStart, Instant.now()).toMillis();
+            long waitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - waitStartNs);
             log.error("Redis infrastructure error during distributed locking. lockKey={}, ticketId={}, userId={}, waitMs={}",
                     lockKey, ticketId, userId, waitMs, e);
             throw e;
+
         } finally {
+            // Разбор (безопасный unlock и защита от перезаписи return): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/distributed-lock-strategy.md#шаг-5-безопасное-освобождение-блокировки-в-finally
             if (lock.isHeldByCurrentThread()) {
                 try {
                     lock.unlock();
-                    long totalHoldMs = (lockAcquiredAt != null)
-                            ? Duration.between(lockAcquiredAt, Instant.now()).toMillis()
-                            : -1;
+                    long totalHoldMs = (lockAcquiredNs > 0L)
+                            ? TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lockAcquiredNs)
+                            : -1L;
                     log.debug("Distributed lock released. lockKey={}, ticketId={}, userId={}, holdMs={}",
                             lockKey, ticketId, userId, totalHoldMs);
                 } catch (Exception e) {

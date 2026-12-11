@@ -19,6 +19,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+// Архитектурный разбор регрессионного теста против N+1: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/booking-expiration-n-plus-one-test.md
 class BookingExpirationJobNPlusOneTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -27,9 +28,10 @@ class BookingExpirationJobNPlusOneTest extends AbstractIntegrationTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    // Разбор (аудит SQL через Hibernate Statistics, сравнение 16 vs 1 и контроль @Version): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/booking-expiration-n-plus-one-test.md#шаг-1-подсчёт-реальных-sql-запросов-через-hibernate-statistics
     @Test
     @DisplayName("Ожидание отсутствия N+1 в BookingExpirationJob: подсчет реальных SQL-запросов через Hibernate Statistics")
-    void shouldDemonstrateNPlusOneQueriesWhenCleaningExpiredBookings2() {
+    void shouldCleanExpiredBookingsInSingleQueryWithoutNPlusOne() {
         // 1. Создаем мероприятие
         Event event = eventRepository.save(Event.builder()
                 .name("Highload Java Conf 2026")
@@ -85,9 +87,6 @@ class BookingExpirationJobNPlusOneTest extends AbstractIntegrationTest {
         assertThat(tickets).hasSize(expiredCount)
                 .allMatch(t -> t.getStatus() == TicketStatus.AVAILABLE && t.getVersion() == 1L);
 
-        // Доказываем победу над N+1:
-        // Было: 16 запросов (1 + 5*3) и 10 сущностей в памяти.
-        // Стало: строго 1 SQL-запрос и 0 загруженных сущностей!
         assertThat(totalQueries).isEqualTo(1L);
         assertThat(entityLoads).isZero();
     }

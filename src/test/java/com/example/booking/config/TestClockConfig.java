@@ -14,18 +14,20 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Map;
 
+// Архитектурный разбор тестовой конфигурации времени и диагностики: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/test-clock-config.md
 @TestConfiguration
 public class TestClockConfig {
 
-    // Единая точка отсчёта времени для всех интеграционных тестов
     public static final Instant DEFAULT_TEST_INSTANT = Instant.parse("2026-01-01T12:00:00Z");
 
+    // Разбор (почему MutableClock, зачем @Primary и изоляция Stateful-бина): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/test-clock-config.md#шаг-1-подмена-бина-времени-через-testconfiguration-и-primary
     @Bean
     @Primary
     public MutableClock mutableClock() {
         return MutableClock.of(DEFAULT_TEST_INSTANT, ZoneOffset.UTC);
     }
 
+    // Разбор (ApplicationReadyEvent и безопасный подсчёт бинов через getType()): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/test-clock-config.md#шаг-2-диагностика-контекста-после-старта-через-applicationreadyevent
     @EventListener(ApplicationReadyEvent.class)
     public void logContextDiagnostics(ApplicationReadyEvent event) {
         ConfigurableApplicationContext context = event.getApplicationContext();
@@ -37,8 +39,8 @@ public class TestClockConfig {
         // 2. Считаем ваши проектные бины (фильтруем системные бины Spring)
         long appBeansCount = Arrays.stream(context.getBeanDefinitionNames())
                 .filter(name -> {
-                    Object bean = context.getBean(name);
-                    return bean.getClass().getPackageName().startsWith("com.example.booking");
+                    Class<?> type = context.getType(name);
+                    return type != null && type.getPackageName().startsWith("com.example.booking");
                 })
                 .count();
 

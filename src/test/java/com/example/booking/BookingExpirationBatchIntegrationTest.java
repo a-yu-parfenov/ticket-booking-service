@@ -20,6 +20,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+// Архитектурный разбор многобатчевого теста: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/booking-expiration-batch-test.md
 class BookingExpirationBatchIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -28,6 +29,7 @@ class BookingExpirationBatchIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    // Разбор (математика 3 батчей 100+100+50 и аудит через Hibernate Statistics): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/booking-expiration-batch-test.md#шаг-2-программный-аудит-sql-запросов-через-hibernate-statistics
     @Test
     @DisplayName("Многобатчевая очистка: 250 просроченных броней обрабатываются за 3 батча (100 + 100 + 50)")
     void shouldProcessAllExpiredBookingsAcrossMultipleBatches() {
@@ -35,7 +37,7 @@ class BookingExpirationBatchIntegrationTest extends AbstractIntegrationTest {
         int activeCount = 5;
         OffsetDateTime now = OffsetDateTime.now(clock);
 
-        // 1. Подготовка: 1 мероприятие, 255 билетов и 255 броней (250 просроченных + 5 активных)
+        // Разбор (оптимизация подготовки через saveAll и нюанс GenerationType.IDENTITY): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/booking-expiration-batch-test.md#шаг-1-оптимизация-подготовки-тестовых-данных-saveall-и-нюанс-identity
         Event event = eventRepository.save(Event.builder()
                 .name("Mega Stadium Show")
                 .eventDate(now.plusDays(30))

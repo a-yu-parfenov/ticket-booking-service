@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 
+// Архитектурный разбор стратегии: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/optimistic-strategy.md
 @Slf4j
 @Service("optimisticStrategy")
 @RequiredArgsConstructor
@@ -25,6 +26,7 @@ public class OptimisticBookingStrategy implements BookingStrategy {
     private final BookingRepository bookingRepository;
     private final Clock clock;
 
+    // Разбор (@Retryable + Jitter и порядок с @Transactional): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/optimistic-strategy.md#шаг-1-настройка-retryable-jitter-и-защита-от-громового-стада
     @Override
     @Retryable(
             retryFor = ObjectOptimisticLockingFailureException.class,
@@ -33,7 +35,7 @@ public class OptimisticBookingStrategy implements BookingStrategy {
     )
     @Transactional
     public Booking book(Long ticketId, String userId) {
-        // Узнаём номер текущей попытки из контекста Spring Retry (0 = первая, 1+ = ретрай)
+        // Разбор (наблюдаемость, уровни логов и @Recover): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/optimistic-strategy.md#шаг-3-наблюдаемость-retrycontext-логирование-и-recover
         RetryContext retryContext = RetrySynchronizationManager.getContext();
         int attempt = (retryContext != null) ? retryContext.getRetryCount() + 1 : 1;
 
@@ -55,6 +57,7 @@ public class OptimisticBookingStrategy implements BookingStrategy {
         }
 
         ticket.setStatus(TicketStatus.RESERVED);
+        // Разбор (почему saveAndFlush обязателен до создания Booking): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/service/strategy/optimistic-strategy.md#шаг-2-принудительный-сброс-изменений-saveandflush
         ticketRepository.saveAndFlush(ticket);
 
         Booking booking = Booking.builder()

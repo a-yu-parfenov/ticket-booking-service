@@ -32,6 +32,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+// Архитектурный разбор тестирования веб-слоя: https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/booking-controller-webmvc-test.md
+// Разбор (@WebMvcTest, Web Slice и сборка Map из @MockBean): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/booking-controller-webmvc-test.md#шаг-1-срез-веб-слоя-webmvctest-и-сборка-map-из-именованных-mockbean
 @WebMvcTest(BookingController.class)
 class BookingControllerWebMvcTest {
 
@@ -85,6 +87,7 @@ class BookingControllerWebMvcTest {
                 .andExpect(jsonPath("$[0].status").value("AVAILABLE"));
     }
 
+    // Разбор (проверка HTTP-цикла через MockMvc, jsonPath и verifyNoInteractions): https://github.com/a-yu-parfenov/ticket-booking-service/blob/main/docs/code-walkthrough/test/booking-controller-webmvc-test.md#шаг-2-проверка-http-запросов-jsonpath-и-изоляции-вызовов-mockmvc
     @Test
     @DisplayName("POST /api/v1/bookings -> использует указанную стратегию и возвращает 201 Created")
     void shouldCreateBookingWithSpecifiedStrategy() throws Exception {

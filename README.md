@@ -1,8 +1,18 @@
 # 🎟️ Ticket Booking Service (Highload & Concurrency Reference)
 
+[![Java CI with Maven & Testcontainers](https://github.com/a-yu-parfenov/ticket-booking-service/actions/workflows/ci.yml/badge.svg)](https://github.com/a-yu-parfenov/ticket-booking-service/actions/workflows/ci.yml)
+
 **Ticket Booking Service** — это эталонный pet-проект на **Java 21** и **Spring Boot 3.3+**, демонстрирующий production-ready решения классических проблем распределенных систем и высоконагруженных приложений: **гонок данных (Race Conditions)**, **управления транзакциями**, **идемпотентности платежей** и **кластерной фоновой обработки**.
 
-Проект спроектирован как интерактивная архитектурная база знаний для глубокой проработки тем уровня **Middle / Middle+ / Senior Java Developer**: помимо чистого кода и полного набора тестов, репозиторий включает **Architecture Decision Records (ADR)**, **Production Runbook**, технические гайды и подробные сворачиваемые разборы (`//region`) прямо рядом с кодом.
+Проект спроектирован как интерактивная архитектурная база знаний для глубокой проработки тем уровня **Middle / Middle+ / Senior Java Developer**: помимо чистого кода, полного набора тестов и настроенного **CI-пайплайна (GitHub Actions + Testcontainers)**, репозиторий включает **Architecture Decision Records (ADR)**, пошаговые гиды по инфраструктуре и подробные интерактивные разборы каждого ключевого класса (**Code Walkthrough**).
+
+---
+
+## 📚 База знаний и документация (`docs/`)
+
+| Раздел | Назначение | Что внутри |
+| :--- | :--- | :--- |
+| [**🧭 Архитектурная карта кода (`docs/code-walkthrough/`)**](./docs/code-walkthrough/00-index.md) | *Как устроен каждый класс под капотом* | Интерактивные разборы 15 ключевых файлов проекта: Lua-скрипты и Watchdog в Redis, SQL-запросы Hibernate, PostgreSQL MVCC и CTE, пул HikariCP и архитектура тестов. |
 
 ---
 
@@ -13,7 +23,7 @@
 * **Distributed Coordination & Caching:** Redis 7, Redisson (`RLock`), Spring Data Redis
 * **Resilience & Error Handling:** Spring Retry (`@Retryable`), RFC 9457 (`ProblemDetail` через `@RestControllerAdvice`)
 * **Frontend (Demo UI):** Встроенный интерактивный веб-интерфейс (`index.html`) для визуального тестирования стратегий
-* **Testing:** JUnit 5, Testcontainers (Singleton PostgreSQL + Redis), `MutableClock` (`threeten-extra`), `Hibernate Statistics` (контроль N+1), `MockMvc` (`@WebMvcTest`), `ExecutorService` + `CountDownLatch`
+* **Testing & CI:** JUnit 5, Testcontainers (Singleton PostgreSQL + Redis), `MutableClock` (`threeten-extra`), `Hibernate Statistics` (контроль N+1), `MockMvc` (`@WebMvcTest`), `ExecutorService` + `CountDownLatch`, GitHub Actions
 * **Infrastructure:** Docker, Docker Compose, Maven
 
 ---
@@ -25,16 +35,16 @@
 
 | Стратегия | Механизм | Как работает под капотом | Когда применять в продакшене |
 | :--- | :--- | :--- | :--- |
-| **`optimisticStrategy`** | `@Version` + `@Retryable` | Выполняет `saveAndFlush()` с проверкой `WHERE id = ? AND version = ?`. При конфликте ловит `ObjectOptimisticLockingFailureException` и делает экспоненциальный ретрай с jitter. | **Низкая/средняя конкуренция** (редкие конфликты за одну строку), высокая нагрузка на чтение. |
-| **`pessimisticStrategy`** | `LockModeType.PESSIMISTIC_WRITE` | Выполняет `SELECT ... FOR UPDATE` с ограничением `SET LOCAL lock_timeout = '3000'`. Выстраивает потоки в FIFO-очередь в PostgreSQL до коммита, защищая пул `HikariCP`. | **Высокая конкуренция** за одну запись (старт продаж на популярный концерт), когда ретраи тратят много CPU. |
-| **`distributedLockStrategy`** | Redisson `RLock` + `TransactionTemplate` | Захватывает распределенный лок в Redis (Lua-скрипт + Pub/Sub + Watchdog) **строго до открытия транзакции БД** и освобождает **после коммита**. | **Кластер инстансов**, экстремальные распродажи (отсекаем очередь до БД) или работа с внешними API. |
+| [**`optimisticStrategy`**](./docs/code-walkthrough/service/strategy/optimistic-strategy.md) | `@Version` + `@Retryable` | Выполняет `saveAndFlush()` с проверкой `WHERE id = ? AND version = ?`. При конфликте ловит `ObjectOptimisticLockingFailureException` и делает экспоненциальный ретрай с jitter. | **Низкая/средняя конкуренция** (редкие конфликты за одну строку), высокая нагрузка на чтение. |
+| [**`pessimisticStrategy`**](./docs/code-walkthrough/service/strategy/pessimistic-strategy.md) | `LockModeType.PESSIMISTIC_WRITE` | Выполняет `SELECT ... FOR UPDATE` с ограничением `SET LOCAL lock_timeout = '3000'`. Выстраивает потоки в FIFO-очередь в PostgreSQL до коммита, защищая пул `HikariCP`. | **Высокая конкуренция** за одну запись (старт продаж на популярный концерт), когда ретраи тратят много CPU. |
+| [**`distributedLockStrategy`**](./docs/code-walkthrough/service/strategy/distributed-lock-strategy.md) | Redisson `RLock` + `TransactionTemplate` | Захватывает распределенный лок в Redis (Lua-скрипт + Pub/Sub + Watchdog) **строго до открытия транзакции БД** и освобождает **после коммита**. | **Кластер инстансов**, экстремальные распродажи (отсекаем очередь до БД) или работа с внешними API. |
 
 > ⚠️ **Важный нюанс:** В `DistributedLockBookingStrategy` намеренно используется программный `TransactionTemplate` вместо декларативного `@Transactional`, чтобы исключить окно между снятием лока в Redis и коммитом в PostgreSQL.
 
 ---
 
 ### 2. Идемпотентная оплата и защита на стыке с фоновой очисткой
-Эндпоинт `POST /api/v1/bookings/{id}/pay` защищен от двойного списания средств и от гонки с фоновой джобой отмены:
+Эндпоинт `POST /api/v1/bookings/{id}/pay` защищен от двойного списания средств и от гонки с фоновой джобой отмены ([подробный разбор `PaymentService`](./docs/code-walkthrough/service/payment-service.md)):
 1. Принимает обязательный заголовок `Idempotency-Key` и атомарно захватывает его в Redis: `SET idempotency:payment:<key> "PROCESSING" NX EX 86400`.
 2. Если запрос дублируется пока идет транзакция (`"PROCESSING"`), второй поток мгновенно получает `409 Conflict` без нагрузки на PostgreSQL; если транзакция уже завершена (`"COMPLETED"`), возвращается актуальный `200 OK` через `JOIN FETCH` (без открытия транзакции и без `LazyInitializationException`).
 3. Внутри `TransactionTemplate` бронь читается с пессимистичной блокировкой (`findByIdWithLock` -> `FOR UPDATE`), что гарантирует безопасное расхождение с фоновой джобой (`FOR UPDATE SKIP LOCKED`) на границе истечения срока оплаты (`expires_at`).
@@ -42,7 +52,7 @@
 ---
 
 ### 3. Кластерная фоновая очистка без проблемы N+1
-Фоновая задача (`@Scheduled`) регулярно освобождает билеты по просроченным броням (`expires_at < now()`):
+Фоновая задача (`@Scheduled`) регулярно освобождает билеты по просроченным броням (`expires_at < now()` — [подробный разбор `BookingExpirationJob`](./docs/code-walkthrough/job/booking-expiration-job.md)):
 * Используется модифицирующий **PostgreSQL CTE** (`WITH ... UPDATE ... RETURNING`) в связке с **`FOR UPDATE SKIP LOCKED`** и ручным инкрементом оптимистичной версии (`version = version + 1`).
 * **1 SQL-запрос на батч и 0 загруженных сущностей в память JVM** (подтверждено регрессионным тестом через `Hibernate Statistics`).
 * Позволяет горизонтально масштабировать сервис на **N инстансов** без внешних координаторов (вроде ShedLock): каждая реплика забирает свой батч, пропуская строки, заблокированные соседними подами или транзакциями оплаты.
@@ -73,13 +83,17 @@
 
 ```text
 ticket-booking-service/
+├── .github/workflows/
+│   └── ci.yml                      # CI-пайплайн GitHub Actions (Maven + Testcontainers + JUnit отчёты)
+├── docs/
+│   └── code-walkthrough/           # Интерактивные пошаговые разборы классов и тестов
 ├── docker-compose.yml              # PostgreSQL 16 + Redis 7 для локального запуска
 ├── pom.xml
 ├── README.md
 └── src/
     ├── main/
     │   ├── java/com/example/booking/
-    │   │   ├── config/             # Конфигурация Clock и пула TaskScheduler
+    │   │   ├── config/             # Конфигурация Clock, @EnableRetry(order) и пула TaskScheduler
     │   │   ├── controller/         # REST API, Java Records DTO и GlobalExceptionHandler (RFC 9457)
     │   │   ├── entity/             # JPA-сущности (Event, Ticket с @Version, Booking)
     │   │   ├── job/                # Фоновая джоба и транзакционный батч-сервис очистки
@@ -102,8 +116,7 @@ ticket-booking-service/
         ├── TicketRebookingLifecycleIntegrationTest.java  # Полный цикл перебронирования после истечения TTL
         ├── BookingExpirationJobNPlusOneTest.java         # Контроль количества SQL-запросов (Hibernate Statistics)
         ├── BookingExpirationBatchIntegrationTest.java    # Многобатчевая очистка (250 броней -> 3 батча)
-        ├── BookingControllerWebMvcTest.java              # Изолированные тесты веб-слоя (@WebMvcTest)
-        └── GlobalExceptionHandlerWebMvcTest.java         # Проверка маппинга исключений в HTTP 400/404/409
+        └── BookingControllerWebMvcTest.java              # Изолированные тесты веб-слоя (@WebMvcTest)
 ```
 
 ---
@@ -117,7 +130,7 @@ ticket-booking-service/
 
 ### 1. Запуск инфраструктуры (PostgreSQL + Redis)
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 ### 2. Запуск приложения и веб-интерфейса
@@ -129,7 +142,7 @@ mvn spring-boot:run
 ### 3. Запуск всех тестов (Unit + WebMvc + Testcontainers)
 Интеграционные тесты автоматически поднимают изолированные Singleton-контейнеры PostgreSQL и Redis:
 ```bash
-mvn test
+mvn -B clean verify
 ```
 
 ---
